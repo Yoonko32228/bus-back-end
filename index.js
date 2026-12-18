@@ -65,7 +65,7 @@ const buyTicket = db.transaction((id, customer, quantity) => {
 
 app.post("/buses/:id/bookings", (req, res) => {
   const id = req.params.id;
-  const { customer, quantity } = req.body ?? {};
+  let { customer, quantity } = req.body ?? {};
   customer =
     typeof req.body?.customer === "string" ? req.body.customer.trim() : "";
   if (!customer) {
