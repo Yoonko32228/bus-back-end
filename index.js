@@ -6,17 +6,13 @@ const PORT = 4000;
 const db = new Database("bus.db");
 app.use(express.json());
 app.use(cors());
-app.get("/", (req, res) => {
-  res.send("haha");
-});
 app.get("/buses", (req, res) => {
   try {
     const buses = db.prepare("SELECT * FROM buses").all();
-    console.log(buses);
     res.status(200).json(buses);
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Failed to fetch buses" });
+    res.status(500).json({ errorMessage: "Failed to fetch buses" });
   }
 });
 app.get("/buses/:id", (req, res) => {
@@ -32,7 +28,7 @@ app.get("/buses/:id/bookings", (req, res) => {
 
   const bus = db.prepare("SELECT id FROM buses WHERE id = ?").get(id);
   if (!bus) {
-    return res.status(404).json({ message: "Автобус олдсонгүй" });
+    return res.status(404).json({ errorMessage: "Автобус олдсонгүй" });
   }
 
   const bookings = db
@@ -54,10 +50,11 @@ const findBus = (id) => {
   return bus;
 };
 const buyTicket = db.transaction((id, customer, quantity) => {
-  db.prepare("UPDATE buses SET seats = seats - ? WHERE id = ?").run(
-    quantity,
-    id,
-  );
+  const updated = db
+    .prepare("UPDATE buses SET seats = seats - ? WHERE id = ? AND seats >= ?")
+    .run(quantity, id, quantity);
+
+  if (updated.changes === 0) return null;
   const result = db
     .prepare(
       "INSERT INTO bookings (bus_id, customer, quantity) VALUES (?, ?, ?)",
@@ -69,7 +66,8 @@ const buyTicket = db.transaction((id, customer, quantity) => {
 app.post("/buses/:id/bookings", (req, res) => {
   const id = req.params.id;
   const { customer, quantity } = req.body ?? {};
-
+  customer =
+    typeof req.body?.customer === "string" ? req.body.customer.trim() : "";
   if (!customer) {
     return res.status(400).json({ errorMessage: "Нэрээ бичнэ үү" });
   }
@@ -82,7 +80,9 @@ app.post("/buses/:id/bookings", (req, res) => {
     return res.status(404).json({ errorMessage: "Автобус олдсонгүй" });
   }
   if (bus.seats < quantity) {
-    return res.status(409).json({ errorMessage: "Суудал хүрэлцэхгүй байна" });
+    return res
+      .status(409)
+      .json({ errorMessage: `Ердөө ${bus.seats} суудал үлдсэн` });
   }
 
   const bookingId = buyTicket(id, customer, quantity);
